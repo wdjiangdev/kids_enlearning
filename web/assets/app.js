@@ -62,6 +62,12 @@ function playSent(u, s, el) {
     player.onended = null;
   } else { tts(s.en, .85, s.us); setTimeout(() => el && el.classList.remove('playing'), 2000); }
 }
+function playFile(src, text, el) { // 优先放录音文件；播失败才回退浏览器 TTS
+  stopAudio(); if (el) { el.classList.add('playing'); playingEl = el; }
+  player.src = src; player.currentTime = 0; const seq = ++playSeq;
+  player.play().catch(e => { if (seq === playSeq && (!e || e.name !== 'AbortError') && text) tts(text, .8); });
+  player.onended = () => el && el.classList.remove('playing');
+}
 const imgOf = w => w.img ? `media/img/${w.im || w.id}.webp` : "";
 const picHTML = w => w.img ? `<img loading="lazy" src="${imgOf(w)}" alt="${esc(w.en)}">` : `<span class="ph">${esc(w.en.slice(0, 1).toUpperCase())}</span>`;
 
@@ -374,7 +380,7 @@ route(/^\/unit\/([\w-]+)$/, async (m, p) => {
       <p><b>${esc(r.genre)}</b> · 理解技能：${esc(r.skill)}</p>
       <p class="note">${esc(r.note)}</p>
       <div class="row"><button class="btn green" id="readAll">▶️ 朗读全文</button><span class="muted">点一句听一句</span></div>
-      <div class="sents" style="margin-top:10px">${u.sents.map((s, i) => `<div class="sent" data-i="${i}"><span class="pl">🔈</span><div><div class="e">${esc(s.en)}</div><div class="z">${esc(s.zh)}</div></div></div>`).join('')}</div>
+      <div class="sents" style="margin-top:10px">${u.sents.map((s, i) => `<div class="sent" data-i="${i}"><span class="pl">🔈</span><div><div class="e">${esc(s.en)}</div><div class="z">${esc(s.zh)}</div></div>${s.im ? `<img class="sent-img" loading="lazy" src="media/img/${s.im}.webp" alt="">` : ''}</div>`).join('')}</div>
     </div>
     <div class="section-title" style="margin-top:22px">🧠 理解小测 <small>${esc(r.skill)}</small></div><div id="rq"></div>
     <div class="section-title" style="margin-top:22px">🔤 拼读 · ${esc(r.phonics.focus)}</div>
@@ -383,9 +389,9 @@ route(/^\/unit\/([\w-]+)$/, async (m, p) => {
     <div class="panel"><p>${esc(r.writing.prompt)}</p><p class="note">${esc(r.writing.hint)}</p><p>开头可以这样写：${r.writing.starters.map(s => `<code>${esc(s)}</code>`).join(' ')}</p>
     <textarea id="wrt" rows="4" style="width:100%;box-sizing:border-box" placeholder="Write your story here..."></textarea>
     <div class="row" style="margin-top:8px"><span class="muted" id="wc"></span><span class="spacer"></span><button class="btn sm green" id="wSave">💾 保存</button></div></div>`;
-    $$('.sent', tb).forEach(el => el.onclick = () => tts(u.sents[+el.dataset.i].en, .8));
-    $('#readAll').onclick = () => tts(u.sents.map(s => s.en).join(' '), .8);
-    $$('[data-ph]', tb).forEach(b => b.onclick = () => tts(b.dataset.ph, .8));
+    $$('.sent', tb).forEach(el => el.onclick = () => playSent(u, u.sents[+el.dataset.i], el));
+    $('#readAll').onclick = () => u.la ? playFile(`media/lesson/${u.id}.mp3`, null, $('#readAll')) : tts(u.sents.map(s => s.en).join(' '), .8);
+    $$('[data-ph]', tb).forEach(b => b.onclick = () => playFile(`media/au/ph-${b.dataset.ph.toLowerCase()}.mp3`, b.dataset.ph, b));
     const wkey = 'mvwrite:' + u.id, ta = $('#wrt');
     ta.value = localStorage.getItem(wkey) || '';
     const upd = () => $('#wc').textContent = ta.value.trim() ? ta.value.trim().split(/\s+/).length + ' 个词' : '';
