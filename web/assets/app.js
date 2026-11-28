@@ -6,7 +6,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0;[a[i], a[j]] = [a[j], a[i]]; } return a; };
 const pick = (a, n) => shuffle(a).slice(0, n);
 const COLORS = ['#ff6b6b', '#ffa94d', '#fcc419', '#51cf66', '#20c997', '#4dabf7', '#748ffc', '#b197fc', '#f783ac', '#ff8787', '#3bc9db', '#94d82d'];
-const BOOK_EMO = { '1A': '🧸', '1B': '🥕', '2A': '🐰', '2B': '🐱', '3A': '👋', '3B': '🏫', '4A': '⚽', '4B': '🍳', '5A': '🎨', '5B': '👠', '6A': '🌍', '6B': '🦁', ST1: '🎈', ST2: '🎨', PU1: '⚡', PP1: '🐷' };
+const BOOK_EMO = { '1A': '🧸', '1B': '🥕', '2A': '🐰', '2B': '🐱', '3A': '👋', '3B': '🏫', '4A': '⚽', '4B': '🍳', '5A': '🎨', '5B': '👠', '6A': '🌍', '6B': '🦁', ST1: '🎈', ST2: '🎨', PU1: '⚡', PP1: '🐷', MV1: '🏘️' };
 const AVATARS = ['🐼', '🐰', '🐱', '🐶', '🦊', '🐯', '🦁', '🐨', '🐸', '🐵', '🦄', '🐧', '🐻', '🐹', '🐳', '🦖'];
 const STEPS = [20 * 60e3, 1, 2, 4, 7, 15, 30, 60].map((v, i) => i ? v * 864e5 : v); // 艾宾浩斯：20分钟、1、2、4、7、15、30、60 天
 const MASTER = STEPS.length + 1; // 第 8 次间隔（60 天）后再答对即「已掌握」
@@ -296,7 +296,7 @@ route(/^\/$/, async () => {
   <div class="units">${cur.units.map((u, i) => unitCard(u, i)).join('')}</div>
   <div class="section-title">📚 译林版课本 <small>一二年级「一起」，三年级起「三起」</small></div>
   <div class="books">${idx.filter(b => !isExtra(b)).map(bookCard).join('')}</div>
-  <div class="section-title">🌈 课外教材 <small>Show and Tell · Power Up · 小猪佩奇</small></div>
+  <div class="section-title">🌈 课外教材 <small>Show and Tell · Power Up · 小猪佩奇 · myView</small></div>
   <div class="books">${idx.filter(isExtra).map((b, i) => bookCard(b, i + 6)).join('')}</div>`;
 });
 function unitCard(u, i) {
@@ -319,12 +319,12 @@ route(/^\/book\/(\w+)$/, async m => {
 });
 route(/^\/unit\/([\w-]+)$/, async (m, p) => {
   const [b, u] = await loadUnit(m[1]); if (!u) throw new Error('没有这个单元');
-  const tab = p.get('tab') || 'words';
+  const tab = p.get('tab') || (u.read ? 'read' : 'words');
   const i = b.units.indexOf(u), prev = b.units[i - 1], next = b.units[i + 1];
   app().innerHTML = `<div class="crumbs">${isExtra(b) ? '<a href="#/extra">🌈 课外</a>' : '<a href="#/books">📚 课本</a>'} › <a href="#/book/${b.id}">${b.name}</a> › ${ulab(u)}</div>
   <div class="hero"><div class="ava" style="background:${ucol(u.no)};color:#fff;font-weight:900;font-size:40px">${unum(u.no)}</div><div><h1>${esc(u.title)}</h1><p>${b.id} ${b.name} · ${u.words.length} 个单词 · ${u.sents.length} 个句子</p></div>
   <div class="go row">${prev ? `<a class="btn ghost sm" href="#/unit/${prev.id}">⬅️</a>` : ''}${next ? `<a class="btn ghost sm" href="#/unit/${next.id}">➡️</a>` : ''}</div></div>
-  <div class="tabs">${[['words', '🖼️ 单词卡'], ['flash', '🃏 一张张记'], ['sents', isExtra(b) ? '💬 重点句型' : '💬 课文句子'], ['practice', '🎯 练一练']].map(([k, n]) => `<a class="tab ${k === tab ? 'on' : ''}" href="#/unit/${u.id}?tab=${k}">${n}</a>`).join('')}</div><div id="tabBody"></div>`;
+  <div class="tabs">${[...(u.read ? [['read', '📖 课文阅读']] : []), ['words', '🖼️ 单词卡'], ['flash', '🃏 一张张记'], ['sents', isExtra(b) ? '💬 重点句型' : '💬 课文句子'], ['practice', '🎯 练一练']].map(([k, n]) => `<a class="tab ${k === tab ? 'on' : ''}" href="#/unit/${u.id}?tab=${k}">${n}</a>`).join('')}</div><div id="tabBody"></div>`;
   const tb = $('#tabBody');
   if (tab === 'words') {
     const sm = matchSents(u);
@@ -351,6 +351,47 @@ route(/^\/unit\/([\w-]+)$/, async (m, p) => {
     if (isExtra(b) && u.sents.length) tb.insertAdjacentHTML('afterbegin', '<p class="note">这是本单元的重点句型，点一下听朗读。</p>');
     $$('.sent', tb).forEach(el => el.onclick = () => playSent(u, u.sents[+el.dataset.i], el));
     if ($('#pa')) $('#pa').onclick = async () => { const els = $$('.sent', tb); for (let k = 0; k < els.length; k++) { if (!els[k].isConnected) return; const s = u.sents[k]; playSent(u, s, els[k]); els[k].scrollIntoView({ block: 'nearest', behavior: 'smooth' }); await new Promise(r => setTimeout(r, Math.max(1500, (s.t ? s.t[1] - s.t[0] : 2000) + 500))); } };
+  }
+  if (tab === 'read' && u.read) {
+    const r = u.read; let qi = 0, qr = 0, answered = false;
+    const drawQ = () => {
+      const box = $('#rq'); if (!box) return;
+      if (qi >= r.questions.length) { box.innerHTML = `<div class="panel done"><div class="trophy">${qr >= 3 ? '🏆' : '💪'}</div><h2>理解小测完成！</h2><p class="muted">答对 ${qr} / ${r.questions.length} 题</p><button class="btn green" id="rqAgain">🔁 再来一次</button></div>`; $('#rqAgain').onclick = () => { qi = 0; qr = 0; answered = false; drawQ(); }; return; }
+      const q = r.questions[qi];
+      box.innerHTML = `<div class="panel"><div class="muted">第 ${qi + 1} / ${r.questions.length} 题 · ${esc(r.skill)}</div><h3>${esc(q.q)}</h3><div class="opts">${q.opts.map((o, i) => `<button class="opt" data-i="${i}">${esc(o)}</button>`).join('')}</div><div id="rfb" class="note" style="margin-top:10px"></div></div>`;
+      $$('.opt', box).forEach(btn => btn.onclick = () => {
+        if (answered) return; answered = true;
+        const ok = +btn.dataset.i === q.ans;
+        if (ok) { qr++; addStar(); btn.classList.add('right'); } else { btn.classList.add('wrong'); $$('.opt', box)[q.ans].classList.add('right'); }
+        $$('.opt', box).forEach(b => b.disabled = true);
+        $('#rfb').innerHTML = (ok ? '✅ 答对了！' : '💡 再想想：') + ' ' + esc(q.why) + ` <button class="btn sm green" id="rqNext">${qi < r.questions.length - 1 ? '下一题 ➡️' : '看成绩 🎉'}</button>`;
+        $('#rqNext').onclick = () => { qi++; answered = false; drawQ(); };
+      });
+    };
+    tb.innerHTML = `
+    <div class="panel"><h3>📖 ${esc(r.title)}</h3>
+      <p class="muted">主题：${esc(r.theme)}<br>大问题：${esc(r.eq)}</p>
+      <p><b>${esc(r.genre)}</b> · 理解技能：${esc(r.skill)}</p>
+      <p class="note">${esc(r.note)}</p>
+      <div class="row"><button class="btn green" id="readAll">▶️ 朗读全文</button><span class="muted">点一句听一句</span></div>
+      <div class="sents" style="margin-top:10px">${u.sents.map((s, i) => `<div class="sent" data-i="${i}"><span class="pl">🔈</span><div><div class="e">${esc(s.en)}</div><div class="z">${esc(s.zh)}</div></div></div>`).join('')}</div>
+    </div>
+    <div class="section-title" style="margin-top:22px">🧠 理解小测 <small>${esc(r.skill)}</small></div><div id="rq"></div>
+    <div class="section-title" style="margin-top:22px">🔤 拼读 · ${esc(r.phonics.focus)}</div>
+    <div class="panel"><p class="note">${esc(r.phonics.note)}</p><div class="row" style="flex-wrap:wrap;gap:8px">${r.phonics.words.map(w => `<button class="btn sm" data-ph="${esc(w)}">${esc(w)}</button>`).join('')}<span class="muted">高频词：</span>${r.sight.map(w => `<button class="btn sm orange" data-ph="${esc(w)}">${esc(w)}</button>`).join('')}</div></div>
+    <div class="section-title" style="margin-top:22px">✍️ 写作任务</div>
+    <div class="panel"><p>${esc(r.writing.prompt)}</p><p class="note">${esc(r.writing.hint)}</p><p>开头可以这样写：${r.writing.starters.map(s => `<code>${esc(s)}</code>`).join(' ')}</p>
+    <textarea id="wrt" rows="4" style="width:100%;box-sizing:border-box" placeholder="Write your story here..."></textarea>
+    <div class="row" style="margin-top:8px"><span class="muted" id="wc"></span><span class="spacer"></span><button class="btn sm green" id="wSave">💾 保存</button></div></div>`;
+    $$('.sent', tb).forEach(el => el.onclick = () => tts(u.sents[+el.dataset.i].en, .8));
+    $('#readAll').onclick = () => tts(u.sents.map(s => s.en).join(' '), .8);
+    $$('[data-ph]', tb).forEach(b => b.onclick = () => tts(b.dataset.ph, .8));
+    const wkey = 'mvwrite:' + u.id, ta = $('#wrt');
+    ta.value = localStorage.getItem(wkey) || '';
+    const upd = () => $('#wc').textContent = ta.value.trim() ? ta.value.trim().split(/\s+/).length + ' 个词' : '';
+    ta.oninput = upd; upd();
+    $('#wSave').onclick = () => { localStorage.setItem(wkey, ta.value); toast('已保存 ✅'); };
+    drawQ();
   }
   if (tab === 'practice') {
     tb.innerHTML = `<div class="grid2"><div class="panel"><h3>🖼️ 单词小测</h3><p class="note">看图选词、听音选图、看词选意思${lowGrade(b.id) ? '' : '、拼单词'}，共 10 题</p><button class="btn green" id="pw">开始 ▶️</button></div>
